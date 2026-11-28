@@ -3,6 +3,7 @@ package com.example.tanodtrack_v2
 import android.Manifest
 import android.content.Intent
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -21,6 +22,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,9 +48,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 
 private val tanodTabs = listOf(
-    TtTab("patrols", "My Patrols", "🏠"),
-    TtTab("findings", "Findings", "📝"),
-    TtTab("profile", "Profile", "👤")
+    TtTab("patrols", "My Patrols", icon = Icons.Outlined.Home),
+    TtTab("findings", "Findings", icon = Icons.Outlined.History),
+    TtTab("profile", "Profile", icon = Icons.Outlined.Person)
 )
 
 @Composable
@@ -53,6 +58,7 @@ fun TanodScreen(user: AppUser, onLogout: () -> Unit) {
     val context = LocalContext.current
     val controller = remember(user.uid) { TanodController(context.applicationContext, user) }
     var tab by remember { mutableStateOf("patrols") }
+    var viewingPatrols by remember { mutableStateOf(false) }
     var showEndDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -68,6 +74,14 @@ fun TanodScreen(user: AppUser, onLogout: () -> Unit) {
     val ongoing = controller.ongoing
     val clock = rememberNow()
     val expired = ongoing != null && PatrolTime.isExpired(ongoing, clock)
+
+    // Starting or ending a patrol always lands on the right screen
+    LaunchedEffect(ongoing?.id) { viewingPatrols = false }
+
+    // Phone Back button: Active Patrol -> My Patrols
+    BackHandler(enabled = ongoing != null && tab == "patrols" && !viewingPatrols) {
+        viewingPatrols = true
+    }
 
     // Patrol closed -> stop scanning. Time ran out -> stop scanning and close the patrol.
     LaunchedEffect(ongoing?.id, expired) {
@@ -122,10 +136,15 @@ fun TanodScreen(user: AppUser, onLogout: () -> Unit) {
             TanodProfileContent(user, controller, onLogoutClick = { showLogoutDialog = true })
         } else if (tab == "findings") {
             TanodFindingsTab(user, controller.schedules, ongoing, expired)
-        } else if (ongoing == null) {
-            MyPatrolsContent(controller, onStart = { schedule ->
-                withPermission { controller.startPatrol(schedule) }
-            })
+        } else if (ongoing == null || viewingPatrols) {
+            MyPatrolsContent(
+                controller,
+                onStart = { schedule ->
+                    withPermission { controller.startPatrol(schedule) }
+                },
+                activePatrol = ongoing,
+                onResume = { viewingPatrols = false }
+            )
         } else {
             ActivePatrolContent(
                 c = controller,
@@ -134,7 +153,8 @@ fun TanodScreen(user: AppUser, onLogout: () -> Unit) {
                     if (controller.scanning) controller.pauseScan()
                     else withPermission { controller.resumeScan() }
                 },
-                onEnd = { showEndDialog = true }
+                onEnd = { showEndDialog = true },
+                onBack = { viewingPatrols = true }
             )
         }
     }
@@ -145,7 +165,7 @@ fun TanodScreen(user: AppUser, onLogout: () -> Unit) {
         AlertDialog(
             onDismissRequest = { showEndDialog = false },
             containerColor = Color.White,
-            title = { Text("End patrol?", color = TtNavy, fontWeight = FontWeight.ExtraBold) },
+            title = { Text("End patrol?", color = TtNavy, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "You have visited $visitedCount of $total checkpoints. " +
@@ -172,7 +192,7 @@ fun TanodScreen(user: AppUser, onLogout: () -> Unit) {
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
             containerColor = Color.White,
-            title = { Text("Log out?", color = TtNavy, fontWeight = FontWeight.ExtraBold) },
+            title = { Text("Log out?", color = TtNavy, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     if (ongoing != null)
@@ -230,7 +250,7 @@ fun ColumnScope.TanodProfileContent(
                     Modifier.size(52.dp).background(TtNavy, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(initials, color = TtYellow, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(initials, color = TtYellow, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -238,14 +258,14 @@ fun ColumnScope.TanodProfileContent(
                         "ACCOUNT PROFILE",
                         color = TtMuted,
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
                     )
                     Text(
                         user.name,
                         color = TtNavy,
                         fontSize = 17.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 3.dp)
                     )
                 }
@@ -277,7 +297,7 @@ fun ColumnScope.TanodProfileContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("TanodTrack for Android", color = TtNavy, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                Text("TanodTrack for Android", color = TtNavy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text("v1.0", color = TtMuted, fontSize = 11.sp)
             }
         }
@@ -299,7 +319,7 @@ private fun DetailRow(label: String, value: String, divider: Boolean) {
             value,
             color = TtNavy,
             fontSize = 11.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             textAlign = TextAlign.End,
             modifier = Modifier.padding(start = 16.dp)
         )
@@ -316,7 +336,7 @@ private fun StatBox(value: String, label: String, modifier: Modifier = Modifier)
             Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(value, color = TtNavy, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            Text(value, color = TtNavy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(
                 label,
                 color = TtMuted,

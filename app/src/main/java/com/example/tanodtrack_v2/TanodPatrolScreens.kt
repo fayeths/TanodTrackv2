@@ -1,7 +1,10 @@
 package com.example.tanodtrack_v2
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -9,8 +12,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,7 +50,12 @@ import androidx.compose.ui.unit.sp
 // =====================================================================
 
 @Composable
-fun ColumnScope.MyPatrolsContent(c: TanodController, onStart: (Schedule) -> Unit) {
+fun ColumnScope.MyPatrolsContent(
+    c: TanodController,
+    onStart: (Schedule) -> Unit,
+    activePatrol: Patrol? = null,
+    onResume: () -> Unit = {}
+) {
     val now = rememberNow()
     val upcoming = c.upcoming(now)
     val history = c.history(now)
@@ -41,12 +67,14 @@ fun ColumnScope.MyPatrolsContent(c: TanodController, onStart: (Schedule) -> Unit
     )
 
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        if (activePatrol != null) ResumePatrolBanner(c, activePatrol, onResume)
+
         TtSectionHeader("My Schedule", "Soonest first")
         if (c.message.isNotEmpty()) TtNote(c.message, TtNoteTone.Danger)
 
         if (upcoming.isEmpty()) {
             TtCard {
-                Text("No upcoming patrol", color = TtNavy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Text("No upcoming patrol", color = TtNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "Your barangay official will assign your next round.",
                     color = TtMuted,
@@ -55,12 +83,12 @@ fun ColumnScope.MyPatrolsContent(c: TanodController, onStart: (Schedule) -> Unit
                 )
             }
         }
-        upcoming.forEach { s -> UpcomingScheduleCard(s, now, onStart) }
+        upcoming.forEach { s -> UpcomingScheduleCard(s, now, onStart, startLocked = activePatrol != null) }
 
         TtSectionHeader("My Patrol History", "Recent rounds")
         if (history.isEmpty()) {
             TtCard {
-                Text("No patrol history yet", color = TtNavy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Text("No patrol history yet", color = TtNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "Completed and missed rounds will appear here.",
                     color = TtMuted,
@@ -79,11 +107,63 @@ fun ColumnScope.MyPatrolsContent(c: TanodController, onStart: (Schedule) -> Unit
     }
 }
 
+/** Shown on My Patrols while a patrol is still running, so you can jump back to it. */
 @Composable
-fun UpcomingScheduleCard(s: Schedule, now: Long, onStart: (Schedule) -> Unit) {
+private fun ResumePatrolBanner(c: TanodController, patrol: Patrol, onResume: () -> Unit) {
+    val route = PatrolData.routes.find { it.id == patrol.routeId }
+    val total = route?.checkpoints?.size ?: 0
+    val done = c.visitedMap(patrol.id).size
+    TtCard(navy = true) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    "PATROL IN PROGRESS",
+                    color = Color(0xFFCDD7E7),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    route?.name ?: patrol.routeId,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                Text(
+                    "$done of $total checkpoints",
+                    color = Color(0xFFE2EAF5),
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
+            }
+            TtTag("In Progress", TtTone.Yellow)
+        }
+        Spacer(Modifier.height(12.dp))
+        TtButton(
+            "Back to Active Patrol",
+            onResume,
+            TtButtonStyle.Yellow,
+            icon = Icons.AutoMirrored.Rounded.ArrowForward
+        )
+    }
+}
+
+@Composable
+fun UpcomingScheduleCard(
+    s: Schedule,
+    now: Long,
+    onStart: (Schedule) -> Unit,
+    startLocked: Boolean = false
+) {
     val route = PatrolData.routes.find { it.id == s.routeId }
     val cps = route?.checkpoints.orEmpty()
     val start = scheduleStartMillis(s)
+    val isBatch = s.memberUids.size > 1
 
     TtCard(navy = true) {
         Row(
@@ -95,45 +175,57 @@ fun UpcomingScheduleCard(s: Schedule, now: Long, onStart: (Schedule) -> Unit) {
                 "${fmtDay(start)} · UPCOMING".uppercase(),
                 color = Color(0xFFCDD7E7),
                 fontSize = 9.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
             )
-            TtTag(if (s.memberUids.size > 1) "Batch" else "Solo", TtTone.Yellow)
+            TtTag(if (isBatch) "Batch" else "Solo", TtTone.Yellow)
         }
         Text(
             route?.name ?: s.routeId,
             color = Color.White,
             fontSize = 20.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 9.dp)
         )
-        Text(
-            "${fmtClock(s.startTime)} – ${fmtClock(s.endTime)}",
-            color = Color(0xFFE2EAF5),
-            fontSize = 11.sp,
-            modifier = Modifier.padding(top = 9.dp)
-        )
-        Text(
-            route?.area ?: "",
-            color = Color(0xFFE2EAF5),
-            fontSize = 11.sp,
-            modifier = Modifier.padding(top = 2.dp)
-        )
-        if (s.memberUids.size > 1) {
+
+        Row(
+            Modifier.fillMaxWidth().padding(top = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Outlined.Schedule,
+                contentDescription = null,
+                tint = Color(0xFFE2EAF5),
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(Modifier.width(6.dp))
             Text(
-                "Batch: ${s.memberNames.joinToString()}",
+                "${fmtClock(s.startTime)} – ${fmtClock(s.endTime)}",
+                color = Color(0xFFE2EAF5),
+                fontSize = 11.sp
+            )
+            Box(
+                Modifier
+                    .padding(horizontal = 10.dp)
+                    .width(1.dp)
+                    .height(12.dp)
+                    .background(Color.White.copy(alpha = 0.3f))
+            )
+            Icon(
+                Icons.Outlined.Map,
+                contentDescription = null,
+                tint = Color(0xFFE2EAF5),
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                route?.area ?: "",
                 color = Color(0xFFE2EAF5),
                 fontSize = 11.sp,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-            Text(
-                "Head: ${headName(s)}",
-                color = TtYellow,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 2.dp)
+                modifier = Modifier.weight(1f)
             )
         }
+
         TtDivider(onNavy = true)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
@@ -146,17 +238,115 @@ fun UpcomingScheduleCard(s: Schedule, now: Long, onStart: (Schedule) -> Unit) {
         Spacer(Modifier.height(9.dp))
         TtProgress(0f, fill = TtYellow, track = Color.White.copy(alpha = 0.18f))
     }
-    if (PatrolTime.canStart(s, now)) {
-        TtButton("▶  Start Patrol", { onStart(s) }, TtButtonStyle.Yellow)
-    } else {
-        TtButton(
-            "Opens at ${fmtMillisClock(start - PatrolTime.EARLY_START_MS)}",
-            {},
-            TtButtonStyle.Outline,
-            enabled = false
+
+    if (isBatch) BatchMembersCard(s)
+
+    val canStart = PatrolTime.canStart(s, now) && !startLocked
+    TtButton(
+        text = "Start Patrol",
+        onClick = { onStart(s) },
+        style = TtButtonStyle.Yellow,
+        enabled = canStart,
+        icon = Icons.Outlined.PlayArrow
+    )
+    if (startLocked) {
+        Spacer(Modifier.height(10.dp))
+        ClockNote("Finish your current patrol before starting another one.")
+    } else if (!canStart) {
+        val minutes = PatrolTime.EARLY_START_MS / 60000
+        Spacer(Modifier.height(10.dp))
+        ClockNote(
+            "You can start this patrol at ${fmtMillisClock(start - PatrolTime.EARLY_START_MS)} " +
+                    "($minutes minutes before the window)."
         )
     }
     Spacer(Modifier.height(6.dp))
+}
+
+@Composable
+private fun BatchMembersCard(s: Schedule) {
+    val head = headName(s)
+    TtCard {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Batch members", color = TtNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Surface(shape = CircleShape, color = TtOrangeBg) {
+                Row(
+                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Outlined.StarBorder,
+                        contentDescription = null,
+                        tint = TtOrange,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Head Tanod", color = TtOrange, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        s.memberNames.forEach { name ->
+            val isHead = name == head
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(32.dp).background(TtIce, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // initialsOf() already exists in OfficialController.kt
+                    Text(initialsOf(name), color = TtNavy, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, color = TtNavy, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (isHead) "Assigned Tanod" else "Batch member",
+                        color = TtMuted,
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                if (isHead) {
+                    Icon(
+                        Icons.Outlined.StarBorder,
+                        contentDescription = null,
+                        tint = TtOrange,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Head", color = TtOrange, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+/** Light note with a clock icon, used under the Start Patrol button. */
+@Composable
+private fun ClockNote(text: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(13.dp),
+        color = TtIce
+    ) {
+        Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Outlined.Schedule,
+                contentDescription = null,
+                tint = TtNavy,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(text, color = TtNavy, fontSize = 10.5.sp)
+        }
+    }
 }
 
 @Composable
@@ -179,12 +369,13 @@ fun HistoryPatrolCard(c: TanodController, patrol: Patrol) {
                     route?.name ?: patrol.routeId,
                     color = TtNavy,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.Bold
                 )
                 Text(
                     "${fmtDate(patrol.startTime)} · ${route?.area ?: ""}",
                     color = TtMuted,
-                    fontSize = 10.5.sp
+                    fontSize = 10.5.sp,
+                    modifier = Modifier.padding(top = 2.dp)
                 )
             }
             TtTag(
@@ -202,13 +393,14 @@ fun HistoryPatrolCard(c: TanodController, patrol: Patrol) {
                 color = TtMuted,
                 fontSize = 10.sp
             )
-            Text("$done of ${cps.size}", color = TtNavy, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+            Text("$done of ${cps.size}", color = TtNavy, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(9.dp))
         TtProgress(
             if (cps.isEmpty()) 0f else done.toFloat() / cps.size,
             fill = if (complete) TtGreen else TtOrange
         )
+        Spacer(Modifier.height(6.dp))
         cps.forEachIndexed { index, cp ->
             val checkIn = visited[cp.id]
             TtCheckRow(
@@ -240,12 +432,13 @@ fun MissedScheduleCard(s: Schedule) {
                     route?.name ?: s.routeId,
                     color = TtNavy,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.Bold
                 )
                 Text(
                     "${fmtShortDate(scheduleStartMillis(s))} · ${fmtClock(s.startTime)} – ${fmtClock(s.endTime)}",
                     color = TtMuted,
-                    fontSize = 10.5.sp
+                    fontSize = 10.5.sp,
+                    modifier = Modifier.padding(top = 2.dp)
                 )
             }
             TtTag("Not Started", TtTone.Red)
@@ -263,7 +456,8 @@ fun ColumnScope.ActivePatrolContent(
     c: TanodController,
     patrol: Patrol,
     onPauseResume: () -> Unit,
-    onEnd: () -> Unit
+    onEnd: () -> Unit,
+    onBack: () -> Unit = {}
 ) {
     val route = PatrolData.routes.find { it.id == patrol.routeId }
     val cps = route?.checkpoints.orEmpty()
@@ -273,6 +467,23 @@ fun ColumnScope.ActivePatrolContent(
     val schedule = c.schedules.find { it.id == patrol.scheduleId }
     val nextCp = cps.firstOrNull { it.id !in visited }
     var logOpen by remember { mutableStateOf(false) }
+
+    // Back to My Patrols (the patrol keeps running)
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onBack() }
+            .padding(end = 10.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Rounded.ChevronLeft,
+            contentDescription = null,
+            tint = TtNavy,
+            modifier = Modifier.size(20.dp)
+        )
+        Text("My Patrols", color = TtNavy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
 
     TtHeadline(
         "BARANGAY ${PatrolData.BARANGAY.uppercase()}",
@@ -293,7 +504,7 @@ fun ColumnScope.ActivePatrolContent(
                     "PATROL IN PROGRESS",
                     color = Color(0xFFCDD7E7),
                     fontSize = 9.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp
                 )
                 TtTag("In Progress", TtTone.Yellow)
@@ -302,7 +513,7 @@ fun ColumnScope.ActivePatrolContent(
                 route?.name ?: patrol.routeId,
                 color = Color.White,
                 fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 9.dp)
             )
             Text(
@@ -328,13 +539,13 @@ fun ColumnScope.ActivePatrolContent(
                     "$done of ${cps.size} checkpoints",
                     color = Color.White,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.Bold
                 )
                 Text(
                     "${(fraction * 100).toInt()}%",
                     color = TtYellow,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.Bold
                 )
             }
             Spacer(Modifier.height(9.dp))
@@ -364,38 +575,53 @@ fun ColumnScope.ActivePatrolContent(
         }
 
         // ----- Bluetooth status -----
-        TtCard {
+        TtSectionHeader("Bluetooth scanning", "Automatic detection")
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            shape = RoundedCornerShape(19.dp),
+            color = TtIce,
+            border = BorderStroke(1.dp, TtStroke)
+        ) {
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Bluetooth scanning", color = TtNavy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Automatic detection", color = TtMuted, fontSize = 10.5.sp)
+                Box(
+                    Modifier.size(40.dp).background(TtYellow, RoundedCornerShape(13.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Outlined.Bluetooth,
+                        contentDescription = null,
+                        tint = TtNavy,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (c.scanning) "Scanning for nearby beacons" else "Scanning is paused",
+                        color = TtNavy,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        when {
+                            nextCp == null -> "All checkpoints verified"
+                            c.scanning -> "Waiting for ${nextCp.id} checkpoint signal"
+                            else -> "Resume to verify ${nextCp.id}"
+                        },
+                        color = TtMuted,
+                        fontSize = 10.5.sp,
+                        modifier = Modifier.padding(top = 3.dp)
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 TtTag(
                     if (c.scanning) "Scanning" else "Paused",
-                    if (c.scanning) TtTone.Green else TtTone.Gray
+                    if (c.scanning) TtTone.Amber else TtTone.Gray
                 )
             }
-            Text(
-                if (c.scanning) "Scanning for nearby beacons" else "Scanning is paused",
-                color = TtNavy,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.padding(top = 10.dp)
-            )
-            Text(
-                when {
-                    nextCp == null -> "All checkpoints verified"
-                    c.scanning -> "Waiting for ${nextCp.id} checkpoint signal"
-                    else -> "Resume to verify ${nextCp.id}"
-                },
-                color = TtMuted,
-                fontSize = 10.5.sp,
-                modifier = Modifier.padding(top = 3.dp)
-            )
         }
         if (c.message.isNotEmpty()) TtNote(c.message, TtNoteTone.Danger)
 
@@ -407,39 +633,46 @@ fun ColumnScope.ActivePatrolContent(
                 TtButtonStyle.Outline,
                 Modifier.weight(1f)
             )
-            TtButton("End Patrol", onEnd, TtButtonStyle.Red, Modifier.weight(1f))
+            TtButton(
+                "End Patrol",
+                onEnd,
+                TtButtonStyle.Navy,
+                Modifier.weight(1f),
+                icon = Icons.Outlined.Stop
+            )
         }
-        Spacer(Modifier.height(10.dp))
 
         // ----- Scan log -----
-        TtCard {
-            Row(
-                Modifier.fillMaxWidth().clickable { logOpen = !logOpen },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("Scan log", color = TtNavy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Recent detections", color = TtMuted, fontSize = 10.5.sp)
-                }
-                Text(
-                    if (logOpen) "Hide" else "Show",
-                    color = TtMuted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { logOpen = !logOpen }
+                .padding(top = 18.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Scan log", color = TtNavy, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Recent detections", color = TtMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Icon(
+                    if (logOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = TtMuted,
+                    modifier = Modifier.size(16.dp)
                 )
             }
-            val latest = c.log.firstOrNull { it.result == "verified" }
-            Text(
-                if (latest != null)
-                    "Latest: ${latest.checkpointId} beacon verified · ${fmtMillisClockSec(latest.time)}"
-                else
-                    "No checkpoint verified yet",
-                color = TtMuted,
-                fontSize = 10.sp,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-            if (logOpen) {
+        }
+        if (logOpen) {
+            TtCard {
+                val latest = c.log.firstOrNull { it.result == "verified" }
+                Text(
+                    if (latest != null)
+                        "Latest: ${latest.checkpointId} beacon verified · ${fmtMillisClockSec(latest.time)}"
+                    else
+                        "No checkpoint verified yet",
+                    color = TtMuted,
+                    fontSize = 10.sp
+                )
                 c.log.take(20).forEach { line ->
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp),

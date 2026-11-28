@@ -1,5 +1,10 @@
 package com.example.tanodtrack_v2
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,10 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val officialTabs = listOf(
-    TtTab("tracker", "Tracker", "📊"),
-    TtTab("findings", "Findings", "📝"),
-    TtTab("schedules", "Schedules", "📅"),
-    TtTab("profile", "Profile", "👤")
+    TtTab("tracker", "Tracker", icon = Icons.Outlined.Sensors),
+    TtTab("findings", "Findings", icon = Icons.Outlined.Description),
+    TtTab("schedules", "Schedules", icon = Icons.Outlined.CalendarMonth),
+    TtTab("profile", "Profile", icon = Icons.Outlined.Person)
 )
 
 // ---------- Shared small pieces (used by Tracker and Schedules) ----------

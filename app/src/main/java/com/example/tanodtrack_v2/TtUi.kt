@@ -1,6 +1,7 @@
 package com.example.tanodtrack_v2
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,8 +22,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,9 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -57,7 +66,13 @@ enum class TtButtonStyle { Yellow, Navy, Outline, Red }
 enum class TtNoteTone { Info, Danger, Warn, Green }
 enum class CpState { Visited, Missed, Pending }
 
-data class TtTab(val id: String, val label: String, val glyph: String)
+/** glyph is the old emoji fallback (used by screens that haven't switched to icons yet). */
+data class TtTab(
+    val id: String,
+    val label: String,
+    val glyph: String = "",
+    val icon: ImageVector? = null
+)
 
 // ---------- Layout pieces ----------
 
@@ -69,14 +84,22 @@ fun TtScaffold(
     onSelect: (String) -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(Modifier.fillMaxSize().background(TtCanvas)) {
-        Column(
-            Modifier.weight(1f).fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp)
-        ) {
-            TtBrandBar(roleTag)
-            content()
+    ProvideTextStyle(
+        LocalTextStyle.current.copy(
+            fontFamily = Inter,
+            lineHeight = TextUnit.Unspecified,
+            letterSpacing = 0.sp
+        )
+    ) {
+        Column(Modifier.fillMaxSize().background(TtCanvas)) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp)
+            ) {
+                TtBrandBar(roleTag)
+                content()
+            }
+            TtBottomNav(tabs, selected, onSelect)
         }
-        TtBottomNav(tabs, selected, onSelect)
     }
 }
 
@@ -88,14 +111,13 @@ fun TtBrandBar(roleTag: String) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(29.dp).background(TtNavy, RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("✓", color = TtYellow, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-            }
+            Image(
+                painter = painterResource(R.drawable.tanod_logo),
+                contentDescription = "TanodTrack logo",
+                modifier = Modifier.size(29.dp)
+            )
             Spacer(Modifier.width(8.dp))
-            Text("TanodTrack", color = TtNavy, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Text("TanodTrack", color = TtNavy, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
         Surface(
             shape = CircleShape,
@@ -106,9 +128,9 @@ fun TtBrandBar(roleTag: String) {
                 roleTag,
                 color = TtNavy,
                 fontSize = 9.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
             )
         }
     }
@@ -125,7 +147,7 @@ fun TtHeadline(eyebrow: String, title: String, subtitle: String) {
             letterSpacing = 0.75.sp
         )
         Spacer(Modifier.height(5.dp))
-        Text(title, color = TtNavy, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+        Text(title, color = TtNavy, fontSize = 27.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Text(subtitle, color = TtMuted, fontSize = 12.sp)
     }
@@ -138,8 +160,8 @@ fun TtSectionHeader(title: String, meta: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, color = TtNavy, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-        Text(meta, color = TtMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = TtNavy, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(meta, color = TtMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -196,9 +218,9 @@ fun TtTag(text: String, tone: TtTone = TtTone.Default) {
             text,
             color = fg,
             fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
     }
 }
@@ -235,8 +257,9 @@ fun TtCheckRow(
     tagText: String,
     showDivider: Boolean
 ) {
+    val visited = state == CpState.Visited
     val bg = when (state) {
-        CpState.Visited -> TtGreenBg
+        CpState.Visited -> Color.Transparent
         CpState.Missed -> TtRedBg
         CpState.Pending -> TtIce
     }
@@ -251,28 +274,51 @@ fun TtCheckRow(
         CpState.Pending -> TtTone.Gray
     }
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (visited) Modifier
+                    .padding(vertical = 3.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(TtGreenBg)
+                else Modifier
+            )
+            .padding(horizontal = if (visited) 8.dp else 0.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             Modifier.size(31.dp).background(bg, RoundedCornerShape(11.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                if (state == CpState.Visited) "✓" else "%02d".format(number),
-                color = fg,
-                fontSize = if (state == CpState.Visited) 14.sp else 10.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
+            if (visited) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = TtGreen,
+                    modifier = Modifier.size(18.dp)
+                )
+            } else {
+                Text(
+                    "%02d".format(number),
+                    color = fg,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = TtNavy, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+            Text(title, color = TtNavy, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
             Text(sub, color = TtMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
         }
-        TtTag(tagText, tone)
+        if (visited) {
+            // Figma shows "Visited" as plain green text, not a pill
+            Text(tagText, color = TtGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        } else {
+            TtTag(tagText, tone)
+        }
     }
-    if (showDivider) {
+    if (showDivider && !visited) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFEFF2F4)))
     }
 }
@@ -306,7 +352,8 @@ fun TtButton(
     onClick: () -> Unit,
     style: TtButtonStyle = TtButtonStyle.Yellow,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    icon: ImageVector? = null
 ) {
     val container = when (style) {
         TtButtonStyle.Yellow -> TtYellow
@@ -339,10 +386,14 @@ fun TtButton(
         elevation = null,
         modifier = modifier.fillMaxWidth().heightIn(min = 49.dp)
     ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+        }
         Text(
             text,
             fontSize = 13.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
     }
@@ -350,40 +401,60 @@ fun TtButton(
 
 @Composable
 fun TtBottomNav(tabs: List<TtTab>, selected: String, onSelect: (String) -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 21.dp, topEnd = 21.dp),
-        color = Color.White,
-        shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, Color(0xFFE7EDF0))
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 19.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceAround
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = TtNavy,
+            shadowElevation = 8.dp
         ) {
-            tabs.forEach { tab ->
-                val active = tab.id == selected
-                val tint = if (active) TtNavy else Color(0xFF8492A0)
-                Column(
-                    Modifier.clickable { onSelect(tab.id) }.padding(horizontal = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                tabs.forEach { tab ->
+                    val active = tab.id == selected
+                    val inactive = Color.White.copy(alpha = 0.5f)
+                    Column(
                         Modifier
-                            .size(width = 42.dp, height = 32.dp)
-                            .background(
-                                if (active) TtYellow else Color.Transparent,
-                                RoundedCornerShape(13.dp)
-                            ),
-                        contentAlignment = Alignment.Center
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onSelect(tab.id) }
+                            .padding(horizontal = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(tab.glyph, fontSize = 16.sp, color = tint)
+                        Box(
+                            Modifier
+                                .size(width = 42.dp, height = 32.dp)
+                                .background(
+                                    if (active) TtYellow else Color.Transparent,
+                                    RoundedCornerShape(13.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (tab.icon != null) {
+                                Icon(
+                                    tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = if (active) TtNavy else inactive,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else {
+                                Text(tab.glyph, fontSize = 16.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            tab.label,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (active) TtYellow else inactive
+                        )
                     }
-                    Spacer(Modifier.height(5.dp))
-                    Text(tab.label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = tint)
                 }
             }
         }

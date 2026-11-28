@@ -2,4 +2,11 @@
 <resources>
 
     <style name="Theme.TanodTrackv2" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.TanodTrack.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#192853</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.TanodTrackv2</item>
+    </style>
+
 </resources>
